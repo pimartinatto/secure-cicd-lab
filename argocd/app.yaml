@@ -7,8 +7,8 @@ spec:
   project: secure-cicd-lab
   source:
     repoURL: https://github.com/pimartinatto/secure-cicd-lab.git
-    targetRevision: main
-    path: deploy
+    targetRevision: env/kind
+    path: .
   destination:
     server: https://kubernetes.default.svc
     namespace: secure-app
