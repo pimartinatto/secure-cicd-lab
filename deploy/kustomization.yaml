@@ -7,4 +7,4 @@ resources:
   - service.yaml
 images:
   - name: ghcr.io/pimartinatto/secure-cicd-lab
-    newTag: "8cc038d5054535ff1e7dd5e23e0b48c47c828c4f"
+    newTag: "0331b983e41003066bc6e74c82f1fd8250e1849c"
