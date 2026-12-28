@@ -1,0 +1,10 @@
+﻿apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: secure-app
+resources:
+  - namespace.yaml
+  - deployment.yaml
+  - service.yaml
+images:
+  - name: ghcr.io/pimartinatto/secure-cicd-lab
+    newTag: "8cc038d5054535ff1e7dd5e23e0b48c47c828c4f"
