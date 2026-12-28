@@ -87,7 +87,7 @@ jobs:
           format: table
           version: v0.77.0
       - name: Generate SBOM (CycloneDX)
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # <tag>
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           input: ${{ runner.temp }}/image.tar
           format: cyclonedx
@@ -128,12 +128,15 @@ jobs:
           docker load -i "$RUNNER_TEMP/image.tar"
           docker tag "$IMAGE_NAME:$GITHUB_SHA" "$IMAGE:$GITHUB_SHA"
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          trap 'docker logout ghcr.io' EXIT
           docker push "$IMAGE:$GITHUB_SHA"
-          REF="$(docker inspect --format '{{index .RepoDigests 0}}' "$IMAGE:$GITHUB_SHA")"
+          DIGEST="$(docker inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$IMAGE:$GITHUB_SHA" \
+                    | grep "^${IMAGE}@" | cut -d@ -f2)"
+          [ -n "$DIGEST" ] || { echo "No GHCR digest found"; exit 1; }
+          REF="${IMAGE}@${DIGEST}"
           echo "Signing $REF"
           cosign sign --yes "$REF"
           cosign attest --yes --type cyclonedx --predicate "$RUNNER_TEMP/sbom.cdx.json" "$REF"
-          docker logout ghcr.io
 
   render:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
@@ -145,7 +148,7 @@ jobs:
       group: render-env-kind        # one render at a time, never cancelled
       cancel-in-progress: false
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # <tag>
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main                  # credentials kept: this job pushes to env/kind
       - name: Render manifests with the new image tag
@@ -158,16 +161,16 @@ jobs:
       - name: Commit to env/kind
         run: |
           set -euo pipefail
-          IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}"
-          docker load -i "$RUNNER_TEMP/image.tar"
-          docker tag "$IMAGE_NAME:$GITHUB_SHA" "$IMAGE:$GITHUB_SHA"
-          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          trap 'docker logout ghcr.io' EXIT
-          docker push "$IMAGE:$GITHUB_SHA"
-          DIGEST="$(docker inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$IMAGE:$GITHUB_SHA" \
-                    | grep "^${IMAGE}@" | cut -d@ -f2)"
-          [ -n "$DIGEST" ] || { echo "No GHCR digest found"; exit 1; }
-          REF="${IMAGE}@${DIGEST}"
-          echo "Signing $REF"
-          cosign sign --yes "$REF"
-          cosign attest --yes --type cyclonedx --predicate "$RUNNER_TEMP/sbom.cdx.json" "$REF"
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git fetch --depth=1 origin env/kind:env/kind 2>/dev/null; then
+            git worktree add "$RUNNER_TEMP/env" env/kind
+          else
+            git worktree add --orphan -b env/kind "$RUNNER_TEMP/env"
+          fi
+          cp "$RUNNER_TEMP/manifests.yaml" "$RUNNER_TEMP/env/manifests.yaml"
+          cd "$RUNNER_TEMP/env"
+          git add manifests.yaml
+          if git diff --cached --quiet; then echo "No change"; exit 0; fi
+          git commit -m "render: web @ ${GITHUB_SHA::7}"
+          git push origin HEAD:env/kind
