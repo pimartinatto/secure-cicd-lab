@@ -158,16 +158,16 @@ jobs:
       - name: Commit to env/kind
         run: |
           set -euo pipefail
-          git config user.name  "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          if git fetch --depth=1 origin env/kind:env/kind 2>/dev/null; then
-            git worktree add "$RUNNER_TEMP/env" env/kind
-          else
-            git worktree add --orphan -b env/kind "$RUNNER_TEMP/env"
-          fi
-          cp "$RUNNER_TEMP/manifests.yaml" "$RUNNER_TEMP/env/manifests.yaml"
-          cd "$RUNNER_TEMP/env"
-          git add manifests.yaml
-          if git diff --cached --quiet; then echo "No change"; exit 0; fi
-          git commit -m "render: web @ ${GITHUB_SHA::7}"
-          git push origin HEAD:env/kind
+          IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}"
+          docker load -i "$RUNNER_TEMP/image.tar"
+          docker tag "$IMAGE_NAME:$GITHUB_SHA" "$IMAGE:$GITHUB_SHA"
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          trap 'docker logout ghcr.io' EXIT
+          docker push "$IMAGE:$GITHUB_SHA"
+          DIGEST="$(docker inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$IMAGE:$GITHUB_SHA" \
+                    | grep "^${IMAGE}@" | cut -d@ -f2)"
+          [ -n "$DIGEST" ] || { echo "No GHCR digest found"; exit 1; }
+          REF="${IMAGE}@${DIGEST}"
+          echo "Signing $REF"
+          cosign sign --yes "$REF"
+          cosign attest --yes --type cyclonedx --predicate "$RUNNER_TEMP/sbom.cdx.json" "$REF"
