@@ -9,7 +9,7 @@ permissions: {}            # default: nothing. Each job asks for what it needs.
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   IMAGE_NAME: secure-cicd-lab
@@ -110,3 +110,24 @@ jobs:
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           docker push "$IMAGE:$GITHUB_SHA"
           docker logout ghcr.io
+
+  bump:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: push
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main                 # credentials kept: this job must push
+      - name: Point deploy/ at the new image
+        run: |
+          set -euo pipefail
+          sed -i -E "s/^(\s*newTag:).*/\1 \"${GITHUB_SHA}\"/" deploy/kustomization.yaml
+          if git diff --quiet; then echo "Tag already current"; exit 0; fi
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "deploy: web -> ${GITHUB_SHA::7}"
+          git pull --rebase origin main
+          git push origin HEAD:main
