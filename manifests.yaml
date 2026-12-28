@@ -37,7 +37,7 @@ spec:
     spec:
       automountServiceAccountToken: false
       containers:
-      - image: ghcr.io/pimartinatto/secure-cicd-lab:5fd66ce37acb85e535ae36108da22e146949fafd
+      - image: ghcr.io/pimartinatto/secure-cicd-lab:d71c1473d310e59becc8e695da599507df0cbc45
         livenessProbe:
           httpGet:
             path: /healthz
