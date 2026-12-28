@@ -7,7 +7,7 @@ VERSION = os.getenv("APP_VERSION", "dev")
 
 @app.get("/")
 def root():
-    return {"message": "Hello from secure-cicd-lab v2", "version": VERSION}
+    return {"message": "Hello from secure-cicd-lab v3", "version": VERSION}
 
 
 @app.get("/healthz")
