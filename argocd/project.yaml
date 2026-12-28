@@ -1,0 +1,15 @@
+﻿apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: secure-cicd-lab
+  namespace: argocd
+spec:
+  description: Only this repo, only the secure-app namespace
+  sourceRepos:
+    - https://github.com/pimartinatto/secure-cicd-lab.git
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: secure-app
+  clusterResourceWhitelist:
+    - group: ""
+      kind: Namespace
