@@ -111,23 +111,39 @@ jobs:
           docker push "$IMAGE:$GITHUB_SHA"
           docker logout ghcr.io
 
-  bump:
+  render:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: push
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    concurrency:
+      group: render-env-kind        # one render at a time, never cancelled
+      cancel-in-progress: false
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # <tag>
         with:
-          ref: main                 # credentials kept: this job must push
-      - name: Point deploy/ at the new image
+          ref: main                  # credentials kept: this job pushes to env/kind
+      - name: Render manifests with the new image tag
         run: |
           set -euo pipefail
+          kubectl version --client
           sed -i -E "s/^(\s*newTag:).*/\1 \"${GITHUB_SHA}\"/" deploy/kustomization.yaml
-          if git diff --quiet; then echo "Tag already current"; exit 0; fi
+          kubectl kustomize deploy > "$RUNNER_TEMP/manifests.yaml"
+          grep "image:" "$RUNNER_TEMP/manifests.yaml"
+      - name: Commit to env/kind
+        run: |
+          set -euo pipefail
           git config user.name  "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -am "deploy: web -> ${GITHUB_SHA::7}"
-          git pull --rebase origin main
-          git push origin HEAD:main
+          if git fetch --depth=1 origin env/kind:env/kind 2>/dev/null; then
+            git worktree add "$RUNNER_TEMP/env" env/kind
+          else
+            git worktree add --orphan -b env/kind "$RUNNER_TEMP/env"
+          fi
+          cp "$RUNNER_TEMP/manifests.yaml" "$RUNNER_TEMP/env/manifests.yaml"
+          cd "$RUNNER_TEMP/env"
+          git add manifests.yaml
+          if git diff --cached --quiet; then echo "No change"; exit 0; fi
+          git commit -m "render: web @ ${GITHUB_SHA::7}"
+          git push origin HEAD:env/kind
